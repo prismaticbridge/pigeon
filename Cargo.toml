@@ -2,7 +2,7 @@
 name = "pigeon"
 version = "0.4.5"
 edition = "2024"
-repository = "https://github.com/ArthurGuihaire/pigeon"
+repository = "https://github.com/prismaticbridge/pigeon"
 
 [dependencies]
 arrayvec = { version = "0.7", features = ["serde"] }
