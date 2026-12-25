@@ -139,7 +139,7 @@ pub async fn get_endpoint_info_interactive(ignore_cache: bool) -> (ArrayString<3
                 DiscoveryType::CACHE,
             );
         }
-        //if mdns doesn't find it yet, then use the server
+        //if not in cache either, then ask the server
         if USE_SERVER.get().unwrap_or(&false).clone() {
             debug_print_above!("Using server");
             let result = get_public_key(&name, &HTTP_CLIENT).await;
@@ -155,7 +155,7 @@ pub async fn get_endpoint_info_interactive(ignore_cache: bool) -> (ArrayString<3
                     );
                 }
                 Err(e) => {
-                    eprintln!("Error getting public key for target: {e}");
+                    debug_print_above!("Error getting public key for target: {e}");
                 }
             }
         }

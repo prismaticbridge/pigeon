@@ -5,7 +5,9 @@ use arrayvec::ArrayString;
 use iroh::{PublicKey, SecretKey, Signature};
 use n0_error::{AnyError, Result, StdResultExt, anyerr};
 use pigeon::common::ONLINE_USERNAME;
-use pigeon::constants::{CLIENT_KEY_FILE, DATA_DIR, DELETE_URL, DOWNLOAD_DB_URL, INJECT_DB_URL, SERVER_DB_FILE};
+use pigeon::constants::{
+    CLIENT_KEY_FILE, DATA_DIR, DELETE_URL, DOWNLOAD_DB_URL, INJECT_DB_URL, NETWORK_RETRIES, SERVER_DB_FILE,
+};
 use pigeon::{
     AuthRequest, ChangeNameRequest, DeleteRequest, DownloadDbRequest, GetKeyRequest, InjectDbRequest, RegisterRequest,
 };
@@ -76,18 +78,23 @@ pub async fn create_name_and_register(
 
 ///Returns Ok(Publickey) if successful, Err(Ok(StatusCode)) if the request worked but the server returned an error
 ///or Err(Err(e)) if the request failed (unknown error)
-///Attempt to get public key for a target name, retry indefinitely on network errors
+///Attempt to get public key for a target name, retry 5 times on errors
 pub async fn get_public_key(target: &ArrayString<32>, client: &Client) -> Result<PublicKey, StatusCode> {
+    let mut att = 0;
     loop {
         let get_key_result = try_once_get_public_key(target, client).await;
         match get_key_result {
             Ok(publickey) => return Ok(publickey),
             Err(Ok(server_err)) => return Err(server_err),
             Err(Err(_)) => {
+                if att == NETWORK_RETRIES {
+                    return Err(StatusCode::REQUEST_TIMEOUT);
+                }
                 //network error was already printed by the inner function
                 tokio::time::sleep(NETWORK_ERROR_SLEEP).await;
             }
         }
+        att += 1;
     }
 }
 

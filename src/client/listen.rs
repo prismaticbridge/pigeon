@@ -1,5 +1,6 @@
 use arrayvec::ArrayString;
 use async_compression::tokio::bufread::ZstdDecoder;
+use indicatif::{ProgressBar, ProgressStyle};
 use iroh::{
     Endpoint, TransportAddr,
     endpoint::{Connection, RecvStream, RemoteInfo, SendStream},
@@ -24,7 +25,7 @@ use crate::{
     api_wrapper::get_public_key,
     debug_print_above,
     mdns::exchange_usernames,
-    utils::{get_endpoint_info, safe_input, safe_wait_connection_closed},
+    utils::{get_endpoint_info, safe_input, safe_print, safe_wait_connection_closed},
 };
 
 ///Asks the user for confirmation to write to a file
@@ -144,7 +145,14 @@ async fn recv_file_chunks(
     let mut file = File::create(file_path).await.expect("Failed to create file");
 
     let mut buf = [0u8; CHUNK_SIZE];
-    let mut progress_bar = tqdm::pbar(Some(expected_size as usize));
+    let progress_bar = ProgressBar::new(expected_size);
+    if let Ok(pb_style) = ProgressStyle::with_template(
+        "{spinner:.green} [{elapsed_precise}] [{bar:40}] {bytes}/{total_bytes} ({bytes_per_sec}, {eta})",
+    ) {
+        progress_bar.set_style(pb_style);
+    } else {
+        safe_print("Oh no, the progress bar failed! this is a disaster!")
+    }
     let mut total_transferred: usize = 0;
     let bytes_copied = loop {
         let remaining = expected_size as usize - total_transferred;
@@ -161,12 +169,10 @@ async fn recv_file_chunks(
             CHUNK_SIZE
         };
         total_transferred += amt_read;
-        let _ = progress_bar
-            .update(amt_read)
-            .map_err(|e| eprintln!("progress bar error: {e}"));
+        progress_bar.inc(amt_read as u64);
     } as u64;
     file.flush().await?;
-    progress_bar.clear(false);
+    progress_bar.finish_and_clear();
 
     // let bytes_copied = tokio::io::copy(recv_stream, &mut file).await;
     if bytes_copied > expected_size {

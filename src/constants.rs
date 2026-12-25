@@ -39,6 +39,7 @@ pub const CLIENT_KEY_FILE: &str = "ed25519_key";
 pub const KEY_CACHE_FILE: &str = "key_cache.json";
 
 pub const CHUNK_SIZE: usize = 64 * 1024;
+pub const NETWORK_RETRIES: u32 = 5;
 
 pub const USE_CUSTOM_HTTPS: LazyLock<bool> = LazyLock::new(|| {
     std::env::var("USE_CUSTOM_HTTPS")

@@ -1,5 +1,6 @@
 use clap::Parser;
 use n0_error::{Result, StdResultExt};
+use reqwest::StatusCode;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -50,6 +51,10 @@ async fn online_thread() -> Result<()> {
     let key = SECRET_KEY.get().unwrap();
     let result = get_public_key(&current_username, &client).await;
     match result {
+        Err(StatusCode::REQUEST_TIMEOUT) => {
+            safe_print("Failed to connect to server: request timed out");
+            USE_SERVER.set(false).expect("Can't set USE_SERVER");
+        }
         Err(_) => {
             debug_print_above!("Failed to get public key or not registered yet, trying to register");
             register_http(&current_username, &key.public(), &client)
@@ -145,6 +150,7 @@ async fn main() -> Result<()> {
 
     if let Some(send_path) = args.send_file {
         let (target_name, target_info, discovery_type) = get_endpoint_info_interactive(false).await;
+        debug_print_above!("Got public key");
         let mut try_server_concurrently = false;
         let connect_name = match discovery_type {
             DiscoveryType::MDNS => MDNS_USERNAME.get().unwrap(),

@@ -2,19 +2,19 @@ use std::path::{Path, PathBuf};
 
 use arrayvec::ArrayString;
 use async_compression::tokio::write::ZstdEncoder;
+use indicatif::{ProgressBar, ProgressStyle};
 use iroh::{
     Endpoint,
     endpoint::{SendStream, VarInt},
     endpoint_info::EndpointInfo,
 };
 use n0_error::{Result, StdResultExt, anyerr};
+use pigeon::common::PIGEON_ALPN;
 use pigeon::{DirectoryEntry, FileHeader, FsTreeHeader, constants::CHUNK_SIZE};
 use tokio::{
     fs::File,
     io::{AsyncReadExt, AsyncWriteExt},
 };
-
-use pigeon::common::PIGEON_ALPN;
 
 use crate::{debug_print_above, utils::safe_print};
 
@@ -202,18 +202,23 @@ async fn send_file_chunks(
     expected_size: u64,
 ) -> Result<()> {
     let mut buf = [0u8; CHUNK_SIZE];
-    let mut progress_bar = tqdm::pbar(Some(expected_size as usize));
+    let progress_bar = ProgressBar::new(expected_size);
+    if let Ok(pb_style) = ProgressStyle::with_template(
+        "{spinner:.green} [{elapsed_precise}] [{bar:40}] {bytes}/{total_bytes} ({bytes_per_sec}, {eta})",
+    ) {
+        progress_bar.set_style(pb_style);
+    } else {
+        safe_print("Oh no, the progress bar failed! this is a disaster!")
+    }
     loop {
         let amt_read = file.read(&mut buf).await?;
         if amt_read == 0 {
             break;
         }
         send_stream.write_all(&buf[..amt_read]).await?;
-        let _ = progress_bar
-            .update(amt_read)
-            .map_err(|e| eprintln!("progress bar error: {e}"));
+        progress_bar.inc(amt_read as u64);
     }
-    progress_bar.clear(false);
+    progress_bar.finish_and_clear();
     send_stream.flush().await?;
     Ok(())
 }
@@ -229,7 +234,10 @@ pub async fn connect_and_send(
     let conn = loop {
         let conn_result = endpoint.connect(target.clone(), PIGEON_ALPN).await;
         match conn_result {
-            Ok(conn) => break conn,
+            Ok(conn) => {
+                debug_print_above!("Connected to endpoint");
+                break conn;
+            }
             Err(e) => {
                 if attempts < 5 {
                     attempts += 1;
